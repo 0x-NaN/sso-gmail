@@ -1,3 +1,14 @@
-#env configs and secrets
+# Secrets / Env
 .env
+.env.*
+*.env
 Google_OAuth.json
+
+#frontend extras
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+frontend/.env.local
+
+
+backend/target/

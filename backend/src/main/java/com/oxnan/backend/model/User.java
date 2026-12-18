@@ -3,49 +3,56 @@ package com.oxnan.backend.model;
 import org.springframework.data.annotation.Id;
 import org.springframework.data.mongodb.core.index.Indexed;
 import org.springframework.data.mongodb.core.mapping.Document;
+import org.springframework.data.mongodb.core.mapping.Field;
 
 @Document(collection="users")
 public class User
 {
     @Id
-    private String Id;
+    private String id;
 
     @Indexed(unique=true)
-    private String Email;
+    @Field("Email")
+    private String email;
 
-    private String Name;
-    private String PictureUrl;
-    private Role Role;
+    @Field("Name")
+    private String name;
+
+    @Field("PictureUrl")
+    private String pictureUrl;
+
+    @Field("Role")
+    private Role role;
 
     public User()
     {
     }
 
-    public User(String Email, String Name, String PictureUrl, Role Role)
+    public User(String email, String name, String pictureUrl, Role role)
     {
-        this.Email=Email;
-        this.Name=Name;
-        this.PictureUrl=PictureUrl;
-        this.Role=Role;
+        this.email = email;
+        this.name = name;
+        this.pictureUrl = pictureUrl;
+        this.role = role;
     }
 
-    public String getId() {return Id;}
+    public String getId() { return id; }
 
-    public void setId(String Id) {this.Id=Id;}
+    public void setId(String id) { this.id = id; }
 
-    public String getEmail() {return Email;}
+    public String getEmail() { return email; }
 
-    public void setEmail(String Email) {this.Email=Email;}
+    public void setEmail(String email) { this.email = email; }
 
-    public String getName() {return Name;}
+    public String getName() { return name; }
 
-    public void setName(String Name) {this.Name=Name;}
+    public void setName(String name) { this.name = name; }
 
-    public String getPictureUrl() {return PictureUrl;}
+    public String getPictureUrl() { return pictureUrl; }
 
-    public void setPictureUrl(String PictureUrl) {this.PictureUrl=PictureUrl;}
+    public void setPictureUrl(String pictureUrl) { this.pictureUrl = pictureUrl; }
 
-    public Role getRole() {return Role;}
+    public Role getRole() { return role; }
 
-    public void setRole(Role Role) {this.Role=Role;}
+    public void setRole(Role role) { this.role = role; }
 }

@@ -75,6 +75,7 @@ public class AuthCtrl
         }
         catch (Exception Ex)
         {
+            Ex.printStackTrace();
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                     .body(Map.of("error", "Google verification failed"));
         }
