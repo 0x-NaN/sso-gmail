@@ -56,7 +56,7 @@ public class SecCfg
     {
         CorsConfiguration Cfg = new CorsConfiguration();
         Cfg.setAllowedOrigins(List.of(AllowedOrigin));
-        Cfg.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
+        Cfg.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         Cfg.setAllowedHeaders(List.of("*"));
         Cfg.setAllowCredentials(true);
 

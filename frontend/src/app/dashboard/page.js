@@ -3,89 +3,150 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080";
+const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8088";
 
-const ROLE_TABS = [
-  { key: "PM", label: "PM", path: "/api/roles/pm" },
-  { key: "ARCHITECT", label: "Architect", path: "/api/roles/architect" },
-  { key: "DEV", label: "Dev", path: "/api/roles/dev" },
-  { key: "TESTER", label: "Tester", path: "/api/roles/tester" },
-  {
-    key: "RELEASE_MANAGER",
-    label: "Release Manager",
-    path: "/api/roles/release-manager",
-  },
-];
-
-export default function DashboardPage() {
+export default function DashboardPage()
+{
   const router = useRouter();
   const [user, setUser] = useState(null);
-  const [activeTab, setActiveTab] = useState(ROLE_TABS[0]);
-  const [result, setResult] = useState(null);
-  const [checking, setChecking] = useState(false);
+  const [token, setToken] = useState("");
+  const [tickets, setTickets] = useState([]);
+  const [error, setError] = useState("");
 
-  const checkEndpoint = async (tab, token) => {
-    setActiveTab(tab);
-    setChecking(true);
-    setResult(null);
+  const [description, setDescription] = useState("");
+  const [startDate, setStartDate] = useState("");
+  const [endDate, setEndDate] = useState("");
+  const [assignee, setAssignee] = useState("");
+  const [submitting, setSubmitting] = useState(false);
 
-    try {
-      const res = await fetch(`${API_URL}${tab.path}`, {
-        headers: { Authorization: `Bearer ${token}` },
+  async function loadTickets(authToken)
+  {
+    try
+    {
+      const res = await fetch(`${API_URL}/api/tickets`, {
+        headers: {
+          Authorization: `Bearer ${authToken}`,
+        },
       });
 
-      let body = null;
-      try {
-        body = await res.json();
-      } catch {
-        body = { message: res.statusText || "Access denied" };
+      if (!res.ok)
+      {
+        setError("Failed to load tickets.");
+        return;
       }
 
-      setResult({
-        status: res.status,
-        ok: res.ok,
-        path: tab.path,
-        body,
-      });
-    } catch {
-      setResult({
-        status: 0,
-        ok: false,
-        path: tab.path,
-        body: { error: "Backend unreachable" },
-      });
-    } finally {
-      setChecking(false);
+      const data = await res.json();
+      setTickets(data);
     }
-  };
+    catch (err)
+    {
+      setError("Could not reach the server.");
+    }
+  }
 
-  useEffect(() => {
-    const token = localStorage.getItem("sso_token");
+  useEffect(() =>
+  {
+    const savedToken = localStorage.getItem("sso_token");
     const savedUser = localStorage.getItem("sso_user");
 
-    if (!token || !savedUser) {
+    if (!savedToken || !savedUser)
+    {
       router.replace("/login");
       return;
     }
 
-    const parsed = JSON.parse(savedUser);
-    setUser(parsed);
-
-    const ownTab = ROLE_TABS.find((t) => t.key === parsed.role) || ROLE_TABS[0];
-    checkEndpoint(ownTab, token);
+    setToken(savedToken);
+    setUser(JSON.parse(savedUser));
+    loadTickets(savedToken);
   }, [router]);
 
-  const handleLogout = () => {
+  function handleLogout()
+  {
     localStorage.removeItem("sso_token");
     localStorage.removeItem("sso_user");
     router.push("/login");
-  };
+  }
 
-  if (!user) return null;
+  async function handleCreateTicket(event)
+  {
+    event.preventDefault();
+    setError("");
+    setSubmitting(true);
+
+    try
+    {
+      const res = await fetch(`${API_URL}/api/tickets`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          description: description,
+          startDate: startDate,
+          endDate: endDate,
+          assignee: assignee,
+        }),
+      });
+
+      if (!res.ok)
+      {
+        const body = await res.json().catch(() => null);
+        setError((body && body.error) || "Failed to create ticket.");
+        return;
+      }
+
+      setDescription("");
+      setStartDate("");
+      setEndDate("");
+      setAssignee("");
+      await loadTickets(token);
+    }
+    catch (err)
+    {
+      setError("Could not reach the server.");
+    }
+    finally
+    {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleAdvance(storyId)
+  {
+    setError("");
+
+    try
+    {
+      const res = await fetch(`${API_URL}/api/tickets/${storyId}/advance`, {
+        method: "PATCH",
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+
+      if (!res.ok)
+      {
+        const body = await res.json().catch(() => null);
+        setError((body && body.error) || "Failed to advance ticket.");
+        return;
+      }
+
+      await loadTickets(token);
+    }
+    catch (err)
+    {
+      setError("Could not reach the server.");
+    }
+  }
+
+  if (!user)
+  {
+    return null;
+  }
 
   return (
     <div style={{ minHeight: "100vh", display: "flex", flexDirection: "column" }}>
-      {/* Top Navbar */}
       <header
         style={{
           height: "52px",
@@ -119,62 +180,55 @@ export default function DashboardPage() {
         </div>
       </header>
 
-      {/* Body: Sidebar + Main */}
-      <div style={{ display: "flex", flex: 1 }}>
-        {/* Left Sidebar */}
-        <aside
+      <main style={{ flex: 1, padding: "24px", maxWidth: "960px", width: "100%", margin: "0 auto" }}>
+        <div
           style={{
-            width: "210px",
             backgroundColor: "#ffffff",
-            borderRight: "1px solid #d0d7de",
-            padding: "16px 0",
+            border: "1px solid #d0d7de",
+            borderRadius: "4px",
+            padding: "18px 20px",
+            marginBottom: "20px",
           }}
         >
+          <h1 style={{ margin: "0 0 6px", fontSize: "20px", fontWeight: 600 }}>
+            Welcome, {user.name || user.email}
+          </h1>
+          <p style={{ margin: 0, color: "#57606a" }}>
+            Assigned role:{" "}
+            <span
+              style={{
+                display: "inline-block",
+                padding: "2px 8px",
+                backgroundColor: "#ddf4ff",
+                border: "1px solid #54aeff66",
+                borderRadius: "4px",
+                color: "#0969da",
+                fontWeight: 600,
+                fontSize: "12px",
+              }}
+            >
+              {user.role}
+            </span>
+          </p>
+        </div>
+
+        {error && (
           <div
             style={{
-              padding: "0 16px 8px",
-              fontSize: "11px",
-              fontWeight: 600,
-              color: "#57606a",
-              textTransform: "uppercase",
-              letterSpacing: "0.04em",
+              backgroundColor: "#ffebe9",
+              border: "1px solid #ff818266",
+              borderRadius: "4px",
+              color: "#cf222e",
+              padding: "10px 14px",
+              marginBottom: "20px",
+              fontSize: "13px",
             }}
           >
-            Role Endpoints
+            {error}
           </div>
+        )}
 
-          {ROLE_TABS.map((tab) => {
-            const isActive = activeTab.key === tab.key;
-            return (
-              <button
-                key={tab.key}
-                onClick={() =>
-                  checkEndpoint(tab, localStorage.getItem("sso_token"))
-                }
-                style={{
-                  width: "100%",
-                  textAlign: "left",
-                  padding: "8px 16px",
-                  border: "none",
-                  borderLeft: isActive
-                    ? "3px solid #0969da"
-                    : "3px solid transparent",
-                  backgroundColor: isActive ? "#f4f5f7" : "transparent",
-                  fontWeight: isActive ? 600 : 400,
-                  color: "#1f2328",
-                  cursor: "pointer",
-                  fontSize: "14px",
-                }}
-              >
-                {tab.label}
-              </button>
-            );
-          })}
-        </aside>
-
-        {/* Main Content */}
-        <main style={{ flex: 1, padding: "24px", maxWidth: "820px" }}>
-          {/* Welcome Banner */}
+        {user.role === "PM" && (
           <div
             style={{
               backgroundColor: "#ffffff",
@@ -184,129 +238,188 @@ export default function DashboardPage() {
               marginBottom: "20px",
             }}
           >
-            <h1 style={{ margin: "0 0 6px", fontSize: "20px", fontWeight: 600 }}>
-              Welcome, {user.name || user.email}
-            </h1>
-            <p style={{ margin: 0, color: "#57606a" }}>
-              Assigned role:{" "}
-              <span
-                style={{
-                  display: "inline-block",
-                  padding: "2px 8px",
-                  backgroundColor: "#ddf4ff",
-                  border: "1px solid #54aeff66",
-                  borderRadius: "4px",
-                  color: "#0969da",
-                  fontWeight: 600,
-                  fontSize: "12px",
-                }}
-              >
-                {user.role}
-              </span>
-            </p>
-          </div>
-
-          {/* Endpoint Verification Panel */}
-          <div
-            style={{
-              backgroundColor: "#ffffff",
-              border: "1px solid #d0d7de",
-              borderRadius: "4px",
-              padding: "18px 20px",
-            }}
-          >
-            <div
-              style={{
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                marginBottom: "14px",
-              }}
-            >
-              <h2 style={{ margin: 0, fontSize: "15px", fontWeight: 600 }}>
-                {activeTab.label} Endpoint Check
-              </h2>
-              {result && (
-                <span
-                  style={{
-                    padding: "2px 8px",
-                    borderRadius: "4px",
-                    fontSize: "12px",
-                    fontWeight: 600,
-                    backgroundColor: result.ok ? "#dafbe1" : "#ffebe9",
-                    color: result.ok ? "#1a7f37" : "#cf222e",
-                    border: result.ok
-                      ? "1px solid #4ac26b66"
-                      : "1px solid #ff818266",
-                  }}
-                >
-                  {result.status} {result.ok ? "OK" : "Forbidden"}
-                </span>
-              )}
-            </div>
-
-            {checking ? (
-              <p style={{ margin: 0, color: "#57606a" }}>Checking access...</p>
-            ) : (
-              result && (
-                <table
+            <h2 style={{ margin: "0 0 12px", fontSize: "15px", fontWeight: 600 }}>
+              Create New Task / Story
+            </h2>
+            <form onSubmit={handleCreateTicket} style={{ display: "grid", gap: "12px" }}>
+              <div>
+                <label style={{ display: "block", fontSize: "13px", marginBottom: "4px" }}>
+                  Description
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
                   style={{
                     width: "100%",
-                    borderCollapse: "collapse",
+                    padding: "6px 10px",
+                    border: "1px solid #d0d7de",
+                    borderRadius: "4px",
+                    fontSize: "13px",
+                    boxSizing: "border-box",
+                  }}
+                />
+              </div>
+
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "12px" }}>
+                <div>
+                  <label style={{ display: "block", fontSize: "13px", marginBottom: "4px" }}>
+                    Start Date
+                  </label>
+                  <input
+                    type="date"
+                    required
+                    value={startDate}
+                    onChange={(e) => setStartDate(e.target.value)}
+                    style={{
+                      width: "100%",
+                      padding: "6px 10px",
+                      border: "1px solid #d0d7de",
+                      borderRadius: "4px",
+                      fontSize: "13px",
+                      boxSizing: "border-box",
+                    }}
+                  />
+                </div>
+
+                <div>
+                  <label style={{ display: "block", fontSize: "13px", marginBottom: "4px" }}>
+                    End Date
+                  </label>
+                  <input
+                    type="date"
+                    required
+                    value={endDate}
+                    onChange={(e) => setEndDate(e.target.value)}
+                    style={{
+                      width: "100%",
+                      padding: "6px 10px",
+                      border: "1px solid #d0d7de",
+                      borderRadius: "4px",
+                      fontSize: "13px",
+                      boxSizing: "border-box",
+                    }}
+                  />
+                </div>
+
+                <div>
+                  <label style={{ display: "block", fontSize: "13px", marginBottom: "4px" }}>
+                    Assignee
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={assignee}
+                    onChange={(e) => setAssignee(e.target.value)}
+                    style={{
+                      width: "100%",
+                      padding: "6px 10px",
+                      border: "1px solid #d0d7de",
+                      borderRadius: "4px",
+                      fontSize: "13px",
+                      boxSizing: "border-box",
+                    }}
+                  />
+                </div>
+              </div>
+
+              <div>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  style={{
+                    padding: "6px 14px",
+                    backgroundColor: "#0969da",
+                    color: "#ffffff",
+                    border: "1px solid #0969da",
+                    borderRadius: "4px",
+                    cursor: "pointer",
                     fontSize: "13px",
                   }}
                 >
-                  <tbody>
-                    <tr>
-                      <td
-                        style={{
-                          padding: "8px 10px",
-                          border: "1px solid #d0d7de",
-                          backgroundColor: "#f6f8fa",
-                          width: "140px",
-                          fontWeight: 600,
-                        }}
-                      >
-                        Endpoint
-                      </td>
-                      <td
-                        style={{
-                          padding: "8px 10px",
-                          border: "1px solid #d0d7de",
-                          fontFamily: "monospace",
-                        }}
-                      >
-                        GET {result.path}
-                      </td>
-                    </tr>
-                    <tr>
-                      <td
-                        style={{
-                          padding: "8px 10px",
-                          border: "1px solid #d0d7de",
-                          backgroundColor: "#f6f8fa",
-                          fontWeight: 600,
-                        }}
-                      >
-                        Response
-                      </td>
-                      <td
-                        style={{
-                          padding: "8px 10px",
-                          border: "1px solid #d0d7de",
-                          fontFamily: "monospace",
-                        }}
-                      >
-                        {JSON.stringify(result.body)}
-                      </td>
-                    </tr>
-                  </tbody>
-                </table>
-              )
-            )}
+                  {submitting ? "Creating..." : "Create Ticket"}
+                </button>
+              </div>
+            </form>
           </div>
-        </main>
-      </div>
+        )}
+
+        <div
+          style={{
+            backgroundColor: "#ffffff",
+            border: "1px solid #d0d7de",
+            borderRadius: "4px",
+            padding: "18px 20px",
+          }}
+        >
+          <h2 style={{ margin: "0 0 12px", fontSize: "15px", fontWeight: 600 }}>
+            Tickets
+          </h2>
+
+          {tickets.length === 0 ? (
+            <p style={{ margin: 0, color: "#57606a", fontSize: "13px" }}>
+              No tickets yet.
+            </p>
+          ) : (
+            <div style={{ overflowX: "auto" }}>
+              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "13px" }}>
+                <thead>
+                  <tr style={{ borderBottom: "1px solid #d0d7de", textAlign: "left" }}>
+                    <th style={{ padding: "8px 10px" }}>Story ID</th>
+                    <th style={{ padding: "8px 10px" }}>Description</th>
+                    <th style={{ padding: "8px 10px" }}>Start</th>
+                    <th style={{ padding: "8px 10px" }}>End</th>
+                    <th style={{ padding: "8px 10px" }}>Assignee</th>
+                    <th style={{ padding: "8px 10px" }}>Stage</th>
+                    <th style={{ padding: "8px 10px" }}>Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {tickets.map(function renderRow(ticket)
+                  {
+                    let actionCell = null;
+                    if (ticket.currentStage === "RELEASE_MANAGER")
+                    {
+                      actionCell = <span style={{ color: "#1a7f37", fontWeight: 600 }}>Done</span>;
+                    }
+                    else if (ticket.currentStage === user.role)
+                    {
+                      actionCell = (
+                        <button
+                          onClick={() => handleAdvance(ticket.storyId)}
+                          style={{
+                            padding: "4px 10px",
+                            backgroundColor: "#ffffff",
+                            border: "1px solid #d0d7de",
+                            borderRadius: "4px",
+                            cursor: "pointer",
+                            fontSize: "12px",
+                          }}
+                        >
+                          Advance Stage
+                        </button>
+                      );
+                    }
+
+                    return (
+                      <tr key={ticket.storyId} style={{ borderBottom: "1px solid #eaeef2" }}>
+                        <td style={{ padding: "8px 10px", fontWeight: 600 }}>{ticket.storyId}</td>
+                        <td style={{ padding: "8px 10px" }}>{ticket.description}</td>
+                        <td style={{ padding: "8px 10px" }}>{ticket.startDate}</td>
+                        <td style={{ padding: "8px 10px" }}>{ticket.endDate}</td>
+                        <td style={{ padding: "8px 10px" }}>{ticket.assignee}</td>
+                        <td style={{ padding: "8px 10px" }}>{ticket.currentStage}</td>
+                        <td style={{ padding: "8px 10px" }}>{actionCell}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      </main>
     </div>
   );
 }
