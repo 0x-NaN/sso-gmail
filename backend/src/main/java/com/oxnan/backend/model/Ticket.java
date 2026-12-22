@@ -21,6 +21,8 @@ public class Ticket
 
     private LocalDate endDate;
 
+    private LocalDate eta;
+
     private String assignee;
 
     private Role currentStage;
@@ -35,6 +37,7 @@ public class Ticket
             String description,
             LocalDate startDate,
             LocalDate endDate,
+            LocalDate eta,
             String assignee,
             Role currentStage)
     {
@@ -42,6 +45,7 @@ public class Ticket
         this.description = description;
         this.startDate = startDate;
         this.endDate = endDate;
+        this.eta = eta;
         this.assignee = assignee;
         this.currentStage = currentStage;
     }
@@ -94,6 +98,16 @@ public class Ticket
     public void setEndDate(LocalDate endDate)
     {
         this.endDate = endDate;
+    }
+
+    public LocalDate getEta()
+    {
+        return eta;
+    }
+
+    public void setEta(LocalDate eta)
+    {
+        this.eta = eta;
     }
 
     public String getAssignee()

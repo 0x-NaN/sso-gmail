@@ -1,8 +1,17 @@
 package com.oxnan.backend.ctrl;
 
+import com.oxnan.backend.job.EtaReminderJob;
 import com.oxnan.backend.model.Role;
 import com.oxnan.backend.model.Ticket;
+import com.oxnan.backend.model.User;
 import com.oxnan.backend.repo.TicketRepo;
+import com.oxnan.backend.repo.UserRepo;
+import org.bson.Document;
+import org.springframework.data.mongodb.core.FindAndModifyOptions;
+import org.springframework.data.mongodb.core.MongoOperations;
+import org.springframework.data.mongodb.core.query.Criteria;
+import org.springframework.data.mongodb.core.query.Query;
+import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -16,20 +25,31 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/tickets")
 public class TicketCtrl
 {
     private final TicketRepo ticketRepo;
+    private final UserRepo userRepo;
+    private final MongoOperations mongoOps;
+    private final EtaReminderJob etaReminderJob;
 
-    public TicketCtrl(TicketRepo ticketRepo)
+    public TicketCtrl(
+            TicketRepo ticketRepo,
+            UserRepo userRepo,
+            MongoOperations mongoOps,
+            EtaReminderJob etaReminderJob)
     {
         this.ticketRepo = ticketRepo;
+        this.userRepo = userRepo;
+        this.mongoOps = mongoOps;
+        this.etaReminderJob = etaReminderJob;
     }
 
     @PostMapping
@@ -40,19 +60,28 @@ public class TicketCtrl
                 || isBlank(request.getDescription())
                 || request.getStartDate() == null
                 || request.getEndDate() == null
+                || request.getEta() == null
                 || isBlank(request.getAssignee()))
         {
             return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                    .body(Map.of("error", "description, startDate, endDate, and assignee are required"));
+                    .body(Map.of("error", "description, startDate, endDate, eta, and assignee are required"));
         }
 
-        String storyId = generateUniqueStoryId();
+        String assigneeEmail = request.getAssignee().trim();
+        if (userRepo.findByEmail(assigneeEmail).isEmpty())
+        {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                    .body(Map.of("error", "Assignee must be an existing registered user email"));
+        }
+
+        String storyId = nextStoryId();
         Ticket ticket = new Ticket(
                 storyId,
                 request.getDescription().trim(),
                 request.getStartDate(),
                 request.getEndDate(),
-                request.getAssignee().trim(),
+                request.getEta(),
+                assigneeEmail,
                 Role.PM
         );
 
@@ -64,6 +93,31 @@ public class TicketCtrl
     public List<Ticket> listTickets()
     {
         return ticketRepo.findAll();
+    }
+
+    @GetMapping("/users")
+    public List<Map<String, String>> listUsers()
+    {
+        List<User> users = userRepo.findAll();
+        List<Map<String, String>> result = new ArrayList<>();
+
+        for (User user : users)
+        {
+            Map<String, String> entry = new HashMap<>();
+            entry.put("email", user.getEmail());
+            entry.put("name", user.getName());
+            entry.put("role", user.getRole() != null ? user.getRole().name() : "");
+            result.add(entry);
+        }
+        return result;
+    }
+
+    @PostMapping("/reminders/run")
+    @PreAuthorize("hasRole('PM')")
+    public ResponseEntity<?> runReminders()
+    {
+        int sent = etaReminderJob.runReminders();
+        return ResponseEntity.ok(Map.of("sent", sent));
     }
 
     @PatchMapping("/{storyId}/advance")
@@ -96,14 +150,19 @@ public class TicketCtrl
         return ResponseEntity.ok(updated);
     }
 
-    private String generateUniqueStoryId()
+    private String nextStoryId()
     {
-        String storyId = "STORY-" + UUID.randomUUID().toString().substring(0, 6).toUpperCase();
-        while (ticketRepo.findByStoryId(storyId).isPresent())
+        Query query = Query.query(Criteria.where("_id").is("ticket_story_id"));
+        Update update = new Update().inc("seq", 1);
+        FindAndModifyOptions options = FindAndModifyOptions.options().returnNew(true).upsert(true);
+        Document counter = mongoOps.findAndModify(query, update, options, Document.class, "counters");
+
+        long seq = 1;
+        if (counter != null && counter.get("seq") instanceof Number number)
         {
-            storyId = "STORY-" + UUID.randomUUID().toString().substring(0, 6).toUpperCase();
+            seq = number.longValue();
         }
-        return storyId;
+        return String.format("STORY-%03d", seq);
     }
 
     private boolean isBlank(String value)

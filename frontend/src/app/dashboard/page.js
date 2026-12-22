@@ -11,11 +11,13 @@ export default function DashboardPage()
   const [user, setUser] = useState(null);
   const [token, setToken] = useState("");
   const [tickets, setTickets] = useState([]);
+  const [users, setUsers] = useState([]);
   const [error, setError] = useState("");
 
   const [description, setDescription] = useState("");
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
+  const [eta, setEta] = useState("");
   const [assignee, setAssignee] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
@@ -44,6 +46,30 @@ export default function DashboardPage()
     }
   }
 
+  async function loadUsers(authToken)
+  {
+    try
+    {
+      const res = await fetch(`${API_URL}/api/tickets/users`, {
+        headers: {
+          Authorization: `Bearer ${authToken}`,
+        },
+      });
+
+      if (!res.ok)
+      {
+        return;
+      }
+
+      const data = await res.json();
+      setUsers(data);
+    }
+    catch (err)
+    {
+      setUsers([]);
+    }
+  }
+
   useEffect(() =>
   {
     const savedToken = localStorage.getItem("sso_token");
@@ -58,6 +84,7 @@ export default function DashboardPage()
     setToken(savedToken);
     setUser(JSON.parse(savedUser));
     loadTickets(savedToken);
+    loadUsers(savedToken);
   }, [router]);
 
   function handleLogout()
@@ -85,6 +112,7 @@ export default function DashboardPage()
           description: description,
           startDate: startDate,
           endDate: endDate,
+          eta: eta,
           assignee: assignee,
         }),
       });
@@ -99,6 +127,7 @@ export default function DashboardPage()
       setDescription("");
       setStartDate("");
       setEndDate("");
+      setEta("");
       setAssignee("");
       await loadTickets(token);
     }
@@ -262,7 +291,7 @@ export default function DashboardPage()
                 />
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "12px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
                 <div>
                   <label style={{ display: "block", fontSize: "13px", marginBottom: "4px" }}>
                     Start Date
@@ -305,10 +334,29 @@ export default function DashboardPage()
 
                 <div>
                   <label style={{ display: "block", fontSize: "13px", marginBottom: "4px" }}>
-                    Assignee
+                    ETA
                   </label>
                   <input
-                    type="text"
+                    type="date"
+                    required
+                    value={eta}
+                    onChange={(e) => setEta(e.target.value)}
+                    style={{
+                      width: "100%",
+                      padding: "6px 10px",
+                      border: "1px solid #d0d7de",
+                      borderRadius: "4px",
+                      fontSize: "13px",
+                      boxSizing: "border-box",
+                    }}
+                  />
+                </div>
+
+                <div>
+                  <label style={{ display: "block", fontSize: "13px", marginBottom: "4px" }}>
+                    Assignee
+                  </label>
+                  <select
                     required
                     value={assignee}
                     onChange={(e) => setAssignee(e.target.value)}
@@ -319,8 +367,19 @@ export default function DashboardPage()
                       borderRadius: "4px",
                       fontSize: "13px",
                       boxSizing: "border-box",
+                      backgroundColor: "#ffffff",
                     }}
-                  />
+                  >
+                    <option value="">Select assignee</option>
+                    {users.map(function renderOption(u)
+                    {
+                      return (
+                        <option key={u.email} value={u.email}>
+                          {u.name} ({u.role})
+                        </option>
+                      );
+                    })}
+                  </select>
                 </div>
               </div>
 
@@ -370,6 +429,7 @@ export default function DashboardPage()
                     <th style={{ padding: "8px 10px" }}>Description</th>
                     <th style={{ padding: "8px 10px" }}>Start</th>
                     <th style={{ padding: "8px 10px" }}>End</th>
+                    <th style={{ padding: "8px 10px" }}>ETA</th>
                     <th style={{ padding: "8px 10px" }}>Assignee</th>
                     <th style={{ padding: "8px 10px" }}>Stage</th>
                     <th style={{ padding: "8px 10px" }}>Action</th>
@@ -408,6 +468,7 @@ export default function DashboardPage()
                         <td style={{ padding: "8px 10px" }}>{ticket.description}</td>
                         <td style={{ padding: "8px 10px" }}>{ticket.startDate}</td>
                         <td style={{ padding: "8px 10px" }}>{ticket.endDate}</td>
+                        <td style={{ padding: "8px 10px" }}>{ticket.eta}</td>
                         <td style={{ padding: "8px 10px" }}>{ticket.assignee}</td>
                         <td style={{ padding: "8px 10px" }}>{ticket.currentStage}</td>
                         <td style={{ padding: "8px 10px" }}>{actionCell}</td>
