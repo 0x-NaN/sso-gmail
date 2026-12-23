@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8088";
 
-export default function DashboardPage()
+export default function DashboardPage()//marks this function as the main thing to share across all files that ask for it
 {
   const router = useRouter();
   const [user, setUser] = useState(null);
@@ -25,10 +25,9 @@ export default function DashboardPage()
   {
     try
     {
-      const res = await fetch(`${API_URL}/api/tickets`, {
-        headers: {
-          Authorization: `Bearer ${authToken}`,
-        },
+      const res = await fetch(`${API_URL}/api/tickets`,
+      {
+        headers: { Authorization: `Bearer ${authToken}`,},
       });
 
       if (!res.ok)
